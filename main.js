@@ -7,8 +7,6 @@ import {
   InlineKeyboard,
   session,
 } from "npm:grammy";
-import { freeStorage } from "https://deno.land/x/grammy_storages@v2.5.1/free/src/mod.ts";
-import handleBot from "./botDeployedVersion.js";
 
 console.log(`Function "telegram-bot" up and running!`);
 
