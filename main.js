@@ -7,6 +7,7 @@ import {
   InlineKeyboard,
   session,
 } from "npm:grammy";
+import handleBot from "./bot.js";
 
 console.log(`Function "telegram-bot" up and running!`);
 
@@ -18,21 +19,11 @@ if (!token) {
 
 const bot = new Bot(token);
 
-const handleUpdate = webhookCallback(bot, "std/http");
+const handleUpdate = webhookCallback(bot, "std/http", {
+  timeoutMilliseconds: 60000,
+});
 
 handleBot(bot);
-/* 
-completely user side for UI purpose
-general text(searching) //avengers
------------------------------------
-1. Results for your search - 50 items found with inlineKeyboard and pagination
-2. user picked 1 ,"confirm to create poster" and "Not this movie" and "abort" with inlineKeyboard //confirm=poster and overview
-3. if he pressed confirm, "Default details" and "full details" and "custum details" and "aboart" with inline keyboard
-4. if default? poster from tmdb and rest same
-if full details? display all
-if custom? ask each prompt with inline keyboard (if it year based prompt make him to enter as a text)
-
-*/
 
 serve(async (req) => {
   try {
@@ -50,8 +41,8 @@ serve(async (req) => {
       !Boolean(cwMediaMindBotSecretKey1) ||
       !Boolean(cwMediaMindBotSecretKey2)
     ) {
-      console.error("Local env var was not found!!!");
-      return new Response("Local env var key wasn't found!!!", { status: 404 });
+      console.error("Local key was not found!!!");
+      return new Response("Local key wasn't found!!!", { status: 404 });
     }
     if (
       secret1 !== cwMediaMindBotSecretKey1 ||

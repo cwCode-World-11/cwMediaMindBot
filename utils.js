@@ -1,6 +1,21 @@
+import { GrammyError } from "npm:grammy";
+
+let stickerSet;
+export const defaultObj = {
+  msgToDelete: [],
+  msgToDeleteSpecific: "",
+  search: { country: "in" },
+  isBasicPoster: true, //NOTE:basic poster and isProcessing for episodes
+  selectedMovieId: "",
+  result: [],
+  mode: "",
+  movieDetails: {},
+  currentQn: 0,
+};
+
 export const txt = {
-  startCmd: `Hello! I am cwMediaMindBot. Try /help`,
-  helpCmd: `/start - start the bot\n/abort - Abort the current process`,
+  startCmd: `Hello! I am cwMediaMindBot. Try /help\n\n<b>IMPORTANT NOTE!!!</b>:\nmaybe there is some error in this bot that cause unusaul activity\n\nif ever does it happen Please send this command /abort `,
+  helpCmd: `/start - Start the bot\n/help - Help command\n/episode_mode - Get episodes detail\n/abort - Abort the current process`,
 };
 // NOTE: custom details prompt
 export const customDetailsPrompt = [
@@ -87,7 +102,9 @@ export function castProp(cast, fieldName, hashTag = false) {
   let c = "\n" + capitalize(fieldName) + ":\n----------\n";
   if (cast.length > 0) {
     if (cast.length === 1 && !hashTag) {
-      c += `<a href='https://www.google.com/search?q=${cast[0]}'>${cast[0]}</a>\n\n`;
+      c += `<a href=\"https://www.google.com/search?q=${encodeURIComponent(
+        cast[0]
+      )}\">${safeName(cast[0])}</a>\n\n`;
       return c;
     }
     cast.map((e, i) => {
@@ -97,7 +114,9 @@ export function castProp(cast, fieldName, hashTag = false) {
       } else {
         c += `${
           i + 1
-        }. <a href='https://www.google.com/search?q=${e}'>${e}</a>\n`;
+        }. <a href=\"https://www.google.com/search?q=${encodeURIComponent(
+          e
+        )}\">${safeName(e)}</a>\n`;
       }
     });
     c += "\n";
@@ -144,28 +163,43 @@ export function captionFormat(movie) {
 
 export async function resetGlobalStateObj(g, c, deleteAllMsg = false) {
   // NOTE: ctx.update.callback_query is not always exist
-
-  if (deleteAllMsg && g.msgToDelete.length > 0) {
+  try {
+    if (deleteAllMsg && g.msgToDelete.length > 0) {
+      const chatId = c.update.callback_query
+        ? c.update.callback_query.message.chat.id
+        : c.chat.id; ////////////ALERT:make sure this c.chat.id is correct
+      const s = g.msgToDeleteSpecific;
+      if (!chatId) {
+        console.error("No chat id found while delete and reseting!!!");
+        return;
+      }
+      if (s) {
+        await c.api.deleteMessage(chatId, s);
+      }
+      await c.api.deleteMessages(chatId, g.msgToDelete);
+    }
+    return defaultObj;
+  } catch (error) {
+    // Check if the error is a specific Telegram API error
+    if (
+      err instanceof GrammyError &&
+      err.description.includes("message to delete not found")
+    ) {
+      console.warn("Message already deleted, skipping...");
+      return defaultObj; // Safe to ignore
+    }
+    console.error("error on resetting state or deleting message:", error);
     const chatId = c.update.callback_query
       ? c.update.callback_query.message.chat.id
       : c.chat.id; ////////////ALERT:make sure this c.chat.id is correct
-    const s = g.msgToDeleteSpecific;
-    if (s) {
-      await c.api.deleteMessage(chatId, s);
+    if (chatId) {
+      await c.api.sendMessage(
+        chatId,
+        "Something went wrong!!! \nPlease try again"
+      );
     }
-    await c.api.deleteMessages(chatId, g.msgToDelete);
+    return defaultObj;
   }
-  return {
-    msgToDelete: [],
-    msgToDeleteSpecific: "",
-    search: { country: "in" },
-    isBasicPoster: true,
-    selectedMovieId: "",
-    result: [],
-    mode: "",
-    movieDetails: {},
-    currentQn: 0,
-  };
 }
 
 export async function editAndSend(ctx, msg, isMsgType = true) {
@@ -213,3 +247,44 @@ function avoidDuplication(arr) {
 
   return unique;
 }
+
+export async function msgSticker(ctx, idx) {
+  const chatId = ctx.update.callback_query
+    ? ctx.update.callback_query.message.chat.id
+    : ctx.chat.id;
+  try {
+    //NOTE: If the sticker pack link is https://t.me/addstickers/Animals, the name is "Animals".
+    const setName = "Movie_Times"; // Replace with the actual pack name
+
+    // 1. Fetch the sticker set information
+    if (!stickerSet) {
+      try {
+        stickerSet = await ctx.api.getStickerSet(setName);
+      } catch (error) {
+        console.error("error:", error);
+      }
+    }
+
+    // 2. Pick a sticker from the list (e.g., the 1st one at index 0)
+    const sticker = stickerSet.stickers[idx];
+
+    // 3. Send it using its file_id
+    return await ctx.api.sendSticker(chatId, sticker.file_id);
+  } catch (error) {
+    console.error("Could not find the pack or sticker:", error);
+    return await ctx.api.sendMessage(chatId, idx.toString());
+  }
+}
+
+const safeName = (name) =>
+  name.replace(
+    /[&<>"']/g,
+    (m) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      }[m])
+  );

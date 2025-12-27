@@ -7,23 +7,45 @@ const tableName = Deno.env.get("cwMediaMindBot_sessionTableName");
 
 if (!Boolean(supabaseUrl) || !Boolean(supabaseAnonKey)) {
   console.error("Supabase API key was not found");
-  return;
 }
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export async function getPersistentState(chatId) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from(tableName)
     .select("state")
     .eq("chat_id", chatId)
-    .single();
+    .maybeSingle(); //NOTE:if value exist return that,else null
 
-  return data?.state || null;
+  if (error) {
+    console.error("error:", error);
+  }
+
+  return (
+    data?.state || {
+      msgToDelete: [],
+      msgToDeleteSpecific: "",
+      search: { country: "in" },
+      mode: "", //basic,extra,full,custom
+      selectedMovieId: "",
+      result: [],
+      movieDetails: {},
+      currentQn: 0,
+    }
+  );
 }
 
 export async function savePersistentState(chatId, state) {
-  await supabase
+  const { error } = await supabase
     .from(tableName)
-    .upsert({ chat_id: chatId, state: state, updated_at: new Date() });
+    .upsert(
+      { chat_id: chatId, state: state, updated_at: new Date() },
+      { onConflict: "chat_id" }
+    );
+
+  if (error) {
+    console.error("error:", error);
+    return;
+  }
 }
